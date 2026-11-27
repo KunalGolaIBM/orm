@@ -11,7 +11,8 @@ The rebase was done twice. The first was onto `f23d6c1700`. `main` then gained `
 | Upstream base | `main` / `origin/main` | `08f1153604` (previous base `f23d6c1700`) |
 | Original feature tip (backup, untouched) | `backup/feat-db2-target-mvp-pre-rebase` | `94fc99e6b7` |
 | Old branch on the remote (untouched) | `kunal/feat/db2-target-mvp` | `94fc99e6b7` |
-| Rebased feature tip | `feat/db2-target-mvp` | see `git log main..HEAD` (tip is the last commit in the table below) |
+| Last code commit (pushed to `kunal/feat/db2-target-mvp`) | `feat/db2-target-mvp` | `ac9fc480ff`; later docs-only commits may follow, see `git log` |
+| Fork `main` (`kunal/main`) | `kunal/main` | `08f1153604` |
 
 | Original | Final (on `08f1153604`) | Subject |
 | --- | --- | --- |
@@ -23,6 +24,7 @@ The rebase was done twice. The first was onto `f23d6c1700`. `main` then gained `
 | (new) | `2503e9e6aa` | Adapt Db2 packages to upstream layout (rc.25) and ADR 254 |
 | (new) | `d43913cd4f` | This document |
 | (new) | `34aa834be4` | `api.txt` for the two DB2 shells (required by `08f1153604`) |
+| (new) | `ac9fc480ff` | Release-plan fixtures list the two DB2 shells |
 
 First-rebase hashes (superseded): `5bdc5f9ec6`, `9dd566e649`, `9642da514a`, `dc56dff2ef`, `45b77c1e28`, `2503e9e6aa`, `530b5703ee`. They exist only in the local reflog and are not on any remote.
 
@@ -116,6 +118,10 @@ Added README for `1-target` and `9-facade`; added `Responsibilities` sections to
 - **Not done:** `api-breaks.json` (not needed for a new package) and the `## API changes` PR-description section (there is no PR yet).
 - **Facade test dependency:** `packages/3-targets/db2/9-facade/vitest.config.ts` imports `@repo/test-utils`. The package was declared but the workspace symlink in `node_modules` was stale after the move (pointed one directory too shallow). `pnpm install` re-linked it; the facade has no test files (`--passWithNoTests`).
 
+## 4c. Release-plan fixtures
+
+`scripts/release-plan-workspace.test.ts` compares `node scripts/print-release-plan.ts [version]` with `scripts/fixtures/release-plan/{root,8.0.1,8.1.0}.txt`. Adding two published shells changed that output, so 3 tests failed. Fix (commit `ac9fc480ff`): add the `@prisma/orm-db2` and `@prisma/orm-target-db2` rows to each fixture, in alphabetical position, with `<root>` substituted in `root.txt`. After this the file passes 8/8.
+
 ## 5. Upstream impact
 
 `git diff --name-only main...HEAD` outside DB2 paths touches only: `architecture.config.json`, publish-surface (`levels.ts`, `shells.ts`, 3 tests), `orm-framework/test/all-shells-tarball.test.ts`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`. All are additive registrations. **No file under `packages/1-framework` changed.**
@@ -142,26 +148,37 @@ Added README for `1-target` and `9-facade`; added `Responsibilities` sections to
 
 Environment: macOS arm64. The shell default is Node v25.0.0 (satisfies `engines.node >=24`). `dependency-cruiser` refuses Node 25 (supports `^22||^24||>=26`), so `pnpm lint:deps` and the pre-commit hook were run with Node v22.23.2 first on `PATH`. Installing Node 24 via nvm would remove this workaround.
 
+Results on the final tip (`ac9fc480ff`, base `08f1153604`):
+
 | Check | Result |
 | --- | --- |
-| Turbo `build typecheck lint` (4 DB2 packages + 2 shells) | 57/57 tasks successful |
-| `1-target` tests | 21/21 passed |
-| `2-adapter` tests | 4/4 passed |
-| `3-driver` `test/driver.basic.test.ts` (no `DB2_DSN`) | 15/15 passed |
-| `3-driver` full `pnpm test` (with `DB2_DSN`) | 19 passed, 2 failed, 43 skipped. Failures are connection timeouts (`SQL30081N`, 30s) to the configured Db2 host; the other integration files time out in hooks. **Environmental: live Db2 unreachable from this machine.** The 64 live tests from commit `94fc99e6b7` could not be re-run. |
-| `publish-surface` tests | 176/176 passed |
-| `orm-framework` `all-shells-tarball` / `module-identity` | **Failed** at `pnpm install`: "High-risk trust downgrade for @vercel/detect-agent@1.2.7" (not related to DB2) |
-| `pnpm lint:deps` (Node 22) | Passed: 2199 files matched, 3328 modules, no dependency violations |
+| `pnpm build` (whole repo) | 111/111 tasks successful (47 cached) |
+| `pnpm lint:deps` | Passed: 2199 files matched, 3686 modules, no violations |
+| `pnpm lint:manifests` | Passed (24 publishable packages) |
+| `pnpm api:check` | Passed, 24/24 lists (after adding the 2 DB2 lists) |
+| Typecheck, 4 DB2 packages | Passed |
+| `1-target` tests | 21/21 |
+| `2-adapter` tests | 4/4 |
+| `3-driver` unit tests (`DB2_DSN` unset) | 15/15 |
+| `3-driver` full `pnpm test` (with `DB2_DSN`) | 19 passed, 2 failed, 43 skipped. Failures are connection timeouts (`SQL30081N`, 30 s). **Environmental: live Db2 unreachable.** The 64 live tests from `94fc99e6b7` were not re-run. |
+| `9-facade` tests | No test files (`--passWithNoTests`) |
+| `publish-surface` tests | 176/176 |
+| `pnpm test:scripts` (1174 tests) | 3 release-plan failures fixed (see 4c); 5 `git tag` failures are environmental: the global git config has `tag.gpgsign=true`. With `env GIT_CONFIG_GLOBAL=/dev/null`, `check-upgrade-coverage`, `publish-packages-utils` and `release-plan-workspace` pass 98/98 |
+| `orm-framework` `all-shells-tarball` / `module-identity` | **Failed** at `pnpm install`: "High-risk trust downgrade for @vercel/detect-agent@1.2.7" (not DB2-related) |
 | Ratchets (no-bare-cast, no-bare-throw) | delta 0 |
-| Biome (lint-staged on commit) | Passed |
-| `validate-package-manifests`, `validate-typescript-peer` | OK |
-| `validate-package-readmes` | No DB2 findings (other upstream packages have pre-existing findings) |
+| Biome (lint-staged on every commit) | Passed |
 
-Not done: tests-first for the adaptation work (AGENTS.md asks for failing tests first; the adaptation was driven by typecheck/lint failures instead). Full-repo `pnpm test` was not run.
+Not done: tests-first for the adaptation (it was driven by typecheck/lint failures); full-repo `pnpm test`; full-repo typecheck.
 
-## 8. Manual actions required
+## 8. Push log and manual actions
 
-1. Run the live Db2 suite from a network that can reach the Db2 host (or a local Db2 container) to validate savepoints and `loadIbmDb`.
+Pushed to the fork `kunal` (`git@github.com:KunalGolaIBM/orm.git`) only; nothing was pushed to `origin` (`prisma/orm`).
+- `git push kunal main:main`: `50de232d35..08f1153604` (fast-forward).
+- `git push --force-with-lease=feat/db2-target-mvp:94fc99e6b7... kunal feat/db2-target-mvp`: `94fc99e6b7...ac9fc480ff` (forced update, lease-guarded).
+
+Remaining:
+1. Run the live Db2 suite from a network that can reach the Db2 host (or a local Db2 container) to validate savepoints, `loadIbmDb` and the 64 integration tests.
 2. Install Node 24 via nvm so `pnpm lint:deps` and the git hooks work without a PATH workaround.
-3. Decide whether to distribute `2503e9e6aa` into earlier commits.
-4. Push (force-with-lease is required because history was rewritten) only after review; **not done here**.
+3. Decide whether to fold `2503e9e6aa` into the earlier commits (needs another lease-guarded force push).
+4. Before an upstream PR: review the size of both `api.txt` files and write the `## API changes` section.
+5. Context notes for the next session: `../context/state/current-state.md`, `../context/handoffs/latest-handoff.md`, `../context/plans/next-session-prompt.md`.
