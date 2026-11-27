@@ -1,6 +1,8 @@
 import { UNBOUND_NAMESPACE_ID } from '@internal/framework-components/ir';
 import { describe, expect, it } from 'vitest';
-import { db2AuthoringFieldPresets, db2AuthoringTypes } from '../src/core/authoring';
+import { db2AuthoringTypes } from '../src/core/authoring';
+import { db2CodecDescriptors } from '../src/core/codecs';
+import { db2Bigint, db2Boolean, db2Integer, db2Varchar } from '../src/core/data-types';
 import { parseDb2Default } from '../src/core/default-normalizer';
 import { db2TargetDescriptorMeta } from '../src/core/descriptor-meta';
 import { normalizeDb2NativeType } from '../src/core/native-type-normalizer';
@@ -88,6 +90,15 @@ describe('parseDb2Default', () => {
   });
 });
 
+/** The text a migration writes for the data type the constructor's codec converts values of. */
+function writtenTypeOf(codecId: string, dataTypes: ReadonlyArray<typeof db2Varchar>): string {
+  const descriptor = db2CodecDescriptors.find((c) => c.codecId === codecId);
+  const dataType = dataTypes.find((t) => t.id === descriptor?.dataType);
+  return dataType?.sql.texts.find((t) => t.written === true)?.text ?? '';
+}
+
+const writtenDataTypes = [db2Varchar, db2Integer, db2Bigint, db2Boolean];
+
 describe('db2AuthoringTypes', () => {
   it('exports exactly the 4 MVP type constructors', () => {
     expect(Object.keys(db2AuthoringTypes)).toEqual(['Varchar', 'Integer', 'Bigint', 'Boolean']);
@@ -96,31 +107,25 @@ describe('db2AuthoringTypes', () => {
   it('Varchar maps to db2/varchar@1', () => {
     expect(db2AuthoringTypes.Varchar.kind).toBe('typeConstructor');
     expect(db2AuthoringTypes.Varchar.output.codecId).toBe('db2/varchar@1');
-    expect(db2AuthoringTypes.Varchar.output.nativeType).toBe('varchar');
+    expect(writtenTypeOf('db2/varchar@1', writtenDataTypes)).toBe('varchar');
   });
 
   it('Integer maps to db2/integer@1', () => {
     expect(db2AuthoringTypes.Integer.kind).toBe('typeConstructor');
     expect(db2AuthoringTypes.Integer.output.codecId).toBe('db2/integer@1');
-    expect(db2AuthoringTypes.Integer.output.nativeType).toBe('integer');
+    expect(writtenTypeOf('db2/integer@1', writtenDataTypes)).toBe('integer');
   });
 
   it('Bigint maps to db2/bigint@1', () => {
     expect(db2AuthoringTypes.Bigint.kind).toBe('typeConstructor');
     expect(db2AuthoringTypes.Bigint.output.codecId).toBe('db2/bigint@1');
-    expect(db2AuthoringTypes.Bigint.output.nativeType).toBe('bigint');
+    expect(writtenTypeOf('db2/bigint@1', writtenDataTypes)).toBe('bigint');
   });
 
   it('Boolean maps to db2/boolean@1', () => {
     expect(db2AuthoringTypes.Boolean.kind).toBe('typeConstructor');
     expect(db2AuthoringTypes.Boolean.output.codecId).toBe('db2/boolean@1');
-    expect(db2AuthoringTypes.Boolean.output.nativeType).toBe('boolean');
-  });
-});
-
-describe('db2AuthoringFieldPresets', () => {
-  it('is empty for MVP (temporal presets require Timestamp codec)', () => {
-    expect(Object.keys(db2AuthoringFieldPresets)).toHaveLength(0);
+    expect(writtenTypeOf('db2/boolean@1', writtenDataTypes)).toBe('boolean');
   });
 });
 
@@ -132,9 +137,8 @@ describe('db2TargetDescriptorMeta', () => {
     expect(db2TargetDescriptorMeta.id).toBe('db2');
   });
 
-  it('has authoring slot with types and fields', () => {
+  it('has authoring slot with types', () => {
     expect(db2TargetDescriptorMeta.authoring.type).toBe(db2AuthoringTypes);
-    expect(db2TargetDescriptorMeta.authoring.field).toBe(db2AuthoringFieldPresets);
   });
 
   it('defaultNamespaceId is UNBOUND_NAMESPACE_ID', () => {

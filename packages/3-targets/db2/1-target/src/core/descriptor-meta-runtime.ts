@@ -1,7 +1,7 @@
 // Runtime-safe slice of the Db2 target descriptor metadata.
 //
 // This file exists separately from ./descriptor-meta on purpose: the runtime
-// plane reads only `kind/familyId/targetId/id/version/capabilities` (plus the
+// plane reads only `kind/familyId/targetId/id/version/capabilities/dataTypes` (plus the
 // `__codecTypes` phantom). The `authoring` slot lives on the pack/control
 // descriptor only, because authoring contributions are consumed at
 // contract-construction time by `assembleAuthoringContributions` (control
@@ -13,6 +13,7 @@
 // `authoring` field here — if you need to, the pack/control meta in
 // `./descriptor-meta` is the right place. See TML-2766 for context.
 import type { CodecTypes } from '../exports/codec-types';
+import { db2DataTypes } from './data-types';
 
 const db2TargetDescriptorMetaRuntimeBase = {
   kind: 'target',
@@ -21,6 +22,7 @@ const db2TargetDescriptorMetaRuntimeBase = {
   id: 'db2',
   version: '0.0.1',
   capabilities: {},
+  dataTypes: db2DataTypes,
 } as const;
 
 export const db2TargetDescriptorMetaRuntime: typeof db2TargetDescriptorMetaRuntimeBase & {

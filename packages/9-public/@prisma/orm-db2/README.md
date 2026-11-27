@@ -2,6 +2,8 @@
 
 **Prisma 8 for IBM Db2 LUW** — the single package a Db2 application installs.
 
+> **Maturity level: Early Access.** This package is published so that you can try it. It may have known failures, and any new version may change it. Until release 8.0 it is published as `8.0.0-rc.N`, like every Prisma 8 package, and any of those versions may contain breaking changes.
+
 ## Installation
 
 ```sh

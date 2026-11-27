@@ -667,17 +667,17 @@ export const publicShells: ReadonlyMap<ShellName, ShellDefinition> = new Map<
       kind: 'platform',
       packages: [
         {
-          dir: 'packages/3-targets/3-targets/db2',
+          dir: 'packages/3-targets/db2/1-target',
           name: '@internal/target-db2',
           entry: 'target',
         },
         {
-          dir: 'packages/3-targets/6-adapters/db2',
+          dir: 'packages/3-targets/db2/2-adapter',
           name: '@internal/adapter-db2',
           entry: 'adapter',
         },
         {
-          dir: 'packages/3-targets/7-drivers/db2',
+          dir: 'packages/3-targets/db2/3-driver',
           name: '@internal/driver-db2',
           entry: 'driver',
         },
@@ -838,7 +838,7 @@ export const publicShells: ReadonlyMap<ShellName, ShellDefinition> = new Map<
     {
       dir: 'packages/9-public/@prisma/orm-db2',
       kind: 'facade',
-      packages: [{ dir: 'packages/3-extensions/db2', name: '@internal/db2', entry: '' }],
+      packages: [{ dir: 'packages/3-targets/db2/9-facade', name: '@internal/db2', entry: '' }],
       reexports: facadeReexports({
         family: '@internal/sql-contract',
         familyPack: '@internal/family-sql',

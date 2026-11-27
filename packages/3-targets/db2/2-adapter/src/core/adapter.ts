@@ -351,7 +351,25 @@ function renderParts(
   parts: RawExpr['parts'] | RawQueryAst['parts'],
   ctx: Db2RenderContext,
 ): string {
-  return parts.map((part) => (typeof part === 'string' ? part : renderExpr(part, ctx))).join('');
+  return parts
+    .map((part) => {
+      if (typeof part === 'string') {
+        return part;
+      }
+      switch (part.kind) {
+        case 'select':
+          return renderSelect(part, ctx);
+        case 'insert':
+          return renderInsert(part, ctx);
+        case 'update':
+          return renderUpdate(part, ctx);
+        case 'delete':
+          return renderDelete(part, ctx);
+        default:
+          return renderExpr(part, ctx);
+      }
+    })
+    .join('');
 }
 
 function renderRawExpr(node: RawExpr, ctx: Db2RenderContext): string {

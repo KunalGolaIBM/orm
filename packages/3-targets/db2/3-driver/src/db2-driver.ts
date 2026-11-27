@@ -169,6 +169,50 @@ class Db2Transaction extends Db2Queryable implements SqlTransaction {
       throw normalizeDb2Error(error);
     }
   }
+
+  async savepoint(name: string): Promise<SqlTransaction> {
+    return openDb2Savepoint(this.db, name);
+  }
+}
+
+/**
+ * A Db2 savepoint inside a transaction. `commit` releases the savepoint and `rollback` rolls back
+ * to it; both leave the enclosing transaction open.
+ */
+class Db2Savepoint extends Db2Queryable implements SqlTransaction {
+  protected readonly db: IbmDbDatabase;
+  private readonly name: string;
+
+  constructor(db: IbmDbDatabase, name: string) {
+    super();
+    this.db = db;
+    this.name = name;
+  }
+
+  async commit(): Promise<void> {
+    await execSavepointStatement(this.db, `RELEASE SAVEPOINT ${this.name}`);
+  }
+
+  async rollback(): Promise<void> {
+    await execSavepointStatement(this.db, `ROLLBACK TO SAVEPOINT ${this.name}`);
+  }
+
+  async savepoint(name: string): Promise<SqlTransaction> {
+    return openDb2Savepoint(this.db, name);
+  }
+}
+
+async function execSavepointStatement(db: IbmDbDatabase, sql: string): Promise<void> {
+  try {
+    await db.query(sql);
+  } catch (error) {
+    throw normalizeDb2Error(error);
+  }
+}
+
+async function openDb2Savepoint(db: IbmDbDatabase, name: string): Promise<Db2Savepoint> {
+  await execSavepointStatement(db, `SAVEPOINT ${name} ON ROLLBACK RETAIN CURSORS`);
+  return new Db2Savepoint(db, name);
 }
 
 // ---------------------------------------------------------------------------

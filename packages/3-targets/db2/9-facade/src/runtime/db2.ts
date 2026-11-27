@@ -40,6 +40,21 @@ import { structuredError } from '@internal/utils/structured-error';
 
 export type Db2TargetId = 'db2';
 
+type Db2NativeModule = Extract<Db2Binding, { kind: 'connectionString' }>['nativeModule'];
+
+/**
+ * Loads the `ibm_db` native addon on first connect, so importing the client never loads the native
+ * binary (the same laziness SQLite gets from `node:sqlite`). `ibm_db` is CommonJS, so the module
+ * object is the `default` export under Node's ESM interop.
+ */
+async function loadIbmDb(): Promise<Db2NativeModule> {
+  const loaded: { readonly default?: unknown } = await import('ibm_db');
+  return blindCast<
+    Db2NativeModule,
+    'the ibm_db package default export provides the Pool constructor the driver describes in IbmDbModule'
+  >(loaded.default ?? loaded);
+}
+
 type OrmClient<TContract extends Contract<SqlStorage>> = ReturnType<typeof ormBuilder<TContract>>;
 
 type UnboundSql<TContract extends Contract<SqlStorage>> =
@@ -134,17 +149,22 @@ function resolveContract<TContract extends Contract<SqlStorage>>(
   >(serializer.deserializeContract(serializer.serializeContract(contract)));
 }
 
+/** The connection input of a Db2 client; the native module is loaded when the client connects. */
+interface Db2ConnectionInput {
+  readonly connectionString: string;
+}
+
 function resolveOptionalDb2Binding(options: {
   readonly connectionString?: string;
-}): Db2Binding | undefined {
+}): Db2ConnectionInput | undefined {
   if (options.connectionString === undefined) {
     return undefined;
   }
-  return { kind: 'connectionString', connectionString: options.connectionString };
+  return { connectionString: options.connectionString };
 }
 
-function resolveDb2Binding(input: { readonly connectionString: string }): Db2Binding {
-  return { kind: 'connectionString', connectionString: input.connectionString };
+function resolveDb2Binding(input: { readonly connectionString: string }): Db2ConnectionInput {
+  return { connectionString: input.connectionString };
 }
 
 export default function db2<TContract extends Contract<SqlStorage>>(
@@ -157,7 +177,7 @@ export default function db2<TContract extends Contract<SqlStorage>>(
   options: Db2Options<TContract>,
 ): Db2Client<TContract> {
   const contract = resolveContract(options);
-  let binding = resolveOptionalDb2Binding(options);
+  let binding: Db2ConnectionInput | undefined = resolveOptionalDb2Binding(options);
 
   const stack = createSqlExecutionStack({
     target: db2Target,
@@ -183,7 +203,11 @@ export default function db2<TContract extends Contract<SqlStorage>>(
 
   const raw: RawLane<TContract> = createRawLane<TContract>({ context, rawCodecInferer });
 
-  const enumsRoot = Object.freeze(buildNamespacedEnums<TContract>(context.contract.domain));
+  const enumsRoot = Object.freeze(
+    buildNamespacedEnums<TContract>(context.contract.domain, (codecId) =>
+      context.contractCodecs.forCodecRef({ codecId }),
+    ),
+  );
   const enumsUnbound = enumsRoot[UNBOUND_NAMESPACE_ID];
   assertDefined(enumsUnbound, 'the unbound namespace always exists on a db2 builder output');
   const enums: UnboundEnums<TContract> = enumsUnbound;
@@ -197,12 +221,19 @@ export default function db2<TContract extends Contract<SqlStorage>>(
   let closed = false;
   let ownedDispose: (() => Promise<void>) | undefined;
 
-  const connectDriver = async (resolvedBinding: Db2Binding): Promise<void> => {
+  const connectDriver = async (resolvedBinding: Db2ConnectionInput): Promise<void> => {
     if (driverConnected) return;
     if (!runtimeDriver) throw new InternalError('Db2 runtime driver missing');
     if (connectPromise) return connectPromise;
-    connectPromise = runtimeDriver
-      .connect(resolvedBinding)
+    const driverToConnect = runtimeDriver;
+    connectPromise = loadIbmDb()
+      .then((nativeModule) =>
+        driverToConnect.connect({
+          kind: 'connectionString',
+          connectionString: resolvedBinding.connectionString,
+          nativeModule,
+        } satisfies Db2Binding),
+      )
       .then(() => {
         driverConnected = true;
       })

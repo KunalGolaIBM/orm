@@ -44,6 +44,7 @@ describe('the declared level or own version of each published package', () => {
       Object.fromEntries([...packageNumbering].sort(([a], [b]) => a.localeCompare(b))),
     ).toEqual({
       '@prisma/orm-better-auth': 'ga',
+      '@prisma/orm-db2': 'ea',
       '@prisma/orm-extension-arktype-json': 'ga',
       '@prisma/orm-extension-middleware-cache': 'ga',
       '@prisma/orm-extension-paradedb': { firstVersion: '0.18.0' },
@@ -59,6 +60,7 @@ describe('the declared level or own version of each published package', () => {
       '@prisma/orm-postgres': 'ga',
       '@prisma/orm-postgres-contrib': 'ga',
       '@prisma/orm-sqlite': 'ea',
+      '@prisma/orm-target-db2': 'ea',
       '@prisma/orm-target-mariadb': 'ea',
       '@prisma/orm-target-mongo': 'ea',
       '@prisma/orm-target-mysql': 'ea',

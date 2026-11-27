@@ -1,6 +1,6 @@
 import { UNBOUND_NAMESPACE_ID } from '@internal/framework-components/ir';
 import type { CodecTypes } from '../exports/codec-types';
-import { db2AuthoringFieldPresets, db2AuthoringTypes } from './authoring';
+import { db2AuthoringTypes } from './authoring';
 import { db2TargetDescriptorMetaRuntime } from './descriptor-meta-runtime';
 
 const db2TargetDescriptorMetaBase = {
@@ -9,7 +9,6 @@ const db2TargetDescriptorMetaBase = {
   supportsNamespaces: false,
   authoring: {
     type: db2AuthoringTypes,
-    field: db2AuthoringFieldPresets,
   },
 } as const;
 

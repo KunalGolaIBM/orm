@@ -40,6 +40,7 @@ describe('published manifests', () => {
         '@prisma/orm-sqlite',
         '@prisma/orm-mysql',
         '@prisma/orm-mariadb',
+        '@prisma/orm-db2',
       ]),
     );
   });
