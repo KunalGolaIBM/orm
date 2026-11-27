@@ -1,26 +1,32 @@
 # DB2 rebase: conflicts, adaptations and deferred work
 
-Rebase of `feat/db2-target-mvp` onto upstream `main` (`f23d6c1700`, workspace version `8.0.0-rc.25`). Local only; nothing was pushed.
+Rebase of `feat/db2-target-mvp` onto upstream `main` (`08f1153604`, workspace version `8.0.0-rc.25`).
+
+The rebase was done twice. The first was onto `f23d6c1700`. `main` then gained `08f1153604` (public-API compatibility CI, PR #31217), and the branch was rebased again with no textual conflicts. The hashes in this document are the final ones.
 
 ## 1. Git state and commit map
 
 | Role | Ref | Hash |
 | --- | --- | --- |
-| Upstream base | `main` | `f23d6c1700` |
+| Upstream base | `main` / `origin/main` | `08f1153604` (previous base `f23d6c1700`) |
 | Original feature tip (backup, untouched) | `backup/feat-db2-target-mvp-pre-rebase` | `94fc99e6b7` |
 | Old branch on the remote (untouched) | `kunal/feat/db2-target-mvp` | `94fc99e6b7` |
-| Rebased feature tip | `feat/db2-target-mvp` | `a2595890bb` |
+| Rebased feature tip | `feat/db2-target-mvp` | see `git log main..HEAD` (tip is the last commit in the table below) |
 
-| Original | Replayed | Subject |
+| Original | Final (on `08f1153604`) | Subject |
 | --- | --- | --- |
-| `21cc54589e` | `5bdc5f9ec6` | Db2 driver, adapter, target packages |
-| `c79f3fcc90` | `9dd566e649` | ORM client stack and public shells |
-| `2e835d63a0` | `9642da514a` | PSL authoring slot, normalizers, schema verifier, pack export |
-| `96662a89ea` | `dc56dff2ef` | Driver rewrite on `ibm_db` Pool, narrowed to 4 MVP codecs |
-| `94fc99e6b7` | `45b77c1e28` | Live-Db2 integration test harness |
-| (new) | `a2595890bb` | Adapt Db2 packages to upstream layout (rc.25) and ADR 254 |
+| `21cc54589e` | `52d5ae7037` | Db2 driver, adapter, target packages |
+| `c79f3fcc90` | `3b4b141168` | ORM client stack and public shells |
+| `2e835d63a0` | `e93a61c873` | PSL authoring slot, normalizers, schema verifier, pack export |
+| `96662a89ea` | `5890bb6434` | Driver rewrite on `ibm_db` Pool, narrowed to 4 MVP codecs |
+| `94fc99e6b7` | `035b40124b` | Live-Db2 integration test harness |
+| (new) | `2503e9e6aa` | Adapt Db2 packages to upstream layout (rc.25) and ADR 254 |
+| (new) | `d43913cd4f` | This document |
+| (new) | `34aa834be4` | `api.txt` for the two DB2 shells (required by `08f1153604`) |
 
-Design choice: the five original commits were replayed with only their *textual* conflicts resolved. Everything required by upstream's architectural changes was put into one new commit (`a2595890bb`). The replayed commits therefore do not build on their own (they use the old directory layout and old codec API); only the tip is consistent. If per-commit buildability matters, fold `a2595890bb` back into the earlier commits with an interactive rebase (requires approval).
+First-rebase hashes (superseded): `5bdc5f9ec6`, `9dd566e649`, `9642da514a`, `dc56dff2ef`, `45b77c1e28`, `2503e9e6aa`, `530b5703ee`. They exist only in the local reflog and are not on any remote.
+
+Design choice: the five original commits were replayed with only their *textual* conflicts resolved. Everything required by upstream's architectural changes was put into one new commit (`2503e9e6aa`). The replayed commits therefore do not build on their own (they use the old directory layout and old codec API); only the tip is consistent. If per-commit buildability matters, fold `2503e9e6aa` back into the earlier commits with an interactive rebase (requires approval).
 
 ## 2. Textual conflicts (stopped the rebase)
 
@@ -101,6 +107,15 @@ Added README for `1-target` and `9-facade`; added `Responsibilities` sections to
 - `prisma-orm-extension` keyword on `@prisma/orm-db2` and `@internal/db2`.
 - Removed the `@prisma/orm-toolchain` peer from `orm-target-db2`.
 
+## 4b. Second upstream move: public API compatibility CI (`08f1153604`, PR #31217)
+
+- **Upstream:** adds `scripts/public-api/api-compat.mjs`, `api-examples.mjs`, `.github/workflows/api-changes.yml`, `packages/9-public/AGENTS.md`, `docs/Public API Compatibility.md`, ADR 336, and `api-breaks.json` for the existing published packages. `pnpm api:check` requires an `api.txt` beside every published package.
+- **Impact on DB2:** the two DB2 shells had no `api.txt`, so `pnpm api:check` failed.
+- **Resolution:** `pnpm api:update` generated `packages/9-public/@prisma/orm-db2/api.txt` and `packages/9-public/@prisma/orm-target-db2/api.txt` (commit `34aa834be4`). Only these two lists changed; the other 22 are unchanged. `pnpm api:check` then reports "all 24 lists match the build".
+- **Review note for maintainers:** both lists are large and expose internal-looking types (for example `IbmDbDatabase`, `IbmDbModule` appear as `(not exported)` lines). Per `packages/9-public/AGENTS.md`, every new line is something that must be kept until the next major version. The DB2 shells are Early Access, so a PR description needs an `## API changes` section naming the added exports. Consider narrowing the shells' re-exports before opening a PR upstream.
+- **Not done:** `api-breaks.json` (not needed for a new package) and the `## API changes` PR-description section (there is no PR yet).
+- **Facade test dependency:** `packages/3-targets/db2/9-facade/vitest.config.ts` imports `@repo/test-utils`. The package was declared but the workspace symlink in `node_modules` was stale after the move (pointed one directory too shallow). `pnpm install` re-linked it; the facade has no test files (`--passWithNoTests`).
+
 ## 5. Upstream impact
 
 `git diff --name-only main...HEAD` outside DB2 paths touches only: `architecture.config.json`, publish-surface (`levels.ts`, `shells.ts`, 3 tests), `orm-framework/test/all-shells-tarball.test.ts`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`. All are additive registrations. **No file under `packages/1-framework` changed.**
@@ -116,12 +131,12 @@ Added README for `1-target` and `9-facade`; added `Responsibilities` sections to
 | `exports/codec-types.ts` | Manual phantom `CodecTypes` map (`traits: never`) | Works, but not derived | Switch to `ExtractCodecTypes<typeof codecs>` as sqlite does once more codecs land. |
 | Migration planner/runner | Not present originally | Out of MVP scope | Model on `packages/3-targets/sqlite/1-target` migration planner; needs Db2 DDL lowering (`GENERATED ALWAYS AS IDENTITY`, `REORG` after `ALTER`). |
 | `contract-psl` hooks, init contribution, config, static and contract builders in the facade | Not present originally | Out of MVP scope | Copy the sqlite/mysql facade structure in `9-facade/src` and wire the Db2 target pack. |
-| `api.txt` and `prepack` skills sync for DB2 shells | Not present originally | Not required for lint/tests | Follow `@prisma/orm-sqlite` shell. |
+| `prepack` skills sync and `api-breaks.json` for DB2 shells | Not present originally | Not required for lint/tests | Follow `@prisma/orm-sqlite` shell. `api.txt` itself is done (`34aa834be4`). |
 | `sync-package-skills.ts` / `package-skills.test.ts` entries | Not present | Test passes without | Add when skills are written. |
 | `module-identity.test.ts` entries | Not present | Requires a per-facade `contract-validation-error` witness | Add once the facade exports the witness. |
 | `transactionOptions` / isolation levels | Not present | MVP | Map to Db2 `SET CURRENT ISOLATION` or `ibm_db` isolation options in `beginTransaction`. |
 | `scripts/run-tests.mjs` in `3-driver` | Patches `ibm_db@4.0.1` dylib paths | Installed version is `4.1.1`, whose addon already uses `@loader_path`; the patch is a no-op | Update or delete the patching logic after confirming on a clean install. |
-| Per-commit buildability | Original commits built individually | All adaptations are in `a2595890bb` | Optional interactive rebase to distribute fixes into earlier commits. |
+| Per-commit buildability | Original commits built individually | All adaptations are in `2503e9e6aa` | Optional interactive rebase to distribute fixes into earlier commits. |
 
 ## 7. Validation actually performed
 
@@ -148,5 +163,5 @@ Not done: tests-first for the adaptation work (AGENTS.md asks for failing tests 
 
 1. Run the live Db2 suite from a network that can reach the Db2 host (or a local Db2 container) to validate savepoints and `loadIbmDb`.
 2. Install Node 24 via nvm so `pnpm lint:deps` and the git hooks work without a PATH workaround.
-3. Decide whether to distribute `a2595890bb` into earlier commits.
+3. Decide whether to distribute `2503e9e6aa` into earlier commits.
 4. Push (force-with-lease is required because history was rewritten) only after review; **not done here**.
