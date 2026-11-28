@@ -868,7 +868,7 @@ export const db2RawCodecInfererImpl: RawCodecInferer = {
   inferCodec(value: RawSqlLiteral): string {
     switch (typeof value) {
       case 'number':
-        return Number.isInteger(value) ? 'db2/integer@1' : 'db2/float@1';
+        return Number.isInteger(value) ? 'db2/integer@1' : 'db2/double@1';
       case 'bigint':
         return 'db2/bigint@1';
       case 'boolean':

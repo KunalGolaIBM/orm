@@ -4,8 +4,9 @@ import {
   SelectAst,
   TableSource,
 } from '@internal/sql-relational-core/ast';
+import { db2CodecDescriptors } from '@internal/target-db2/codecs';
 import { describe, expect, it } from 'vitest';
-import { renderLoweredDb2AstSql } from '../src/core/adapter';
+import { db2RawCodecInfererImpl, renderLoweredDb2AstSql } from '../src/core/adapter';
 import db2RuntimeAdapterDescriptor from '../src/exports/adapter';
 import {
   buildDb2ExecuteRequest,
@@ -72,5 +73,18 @@ describe('decimal projection', () => {
       ProjectionItem.of('id', ColumnRef.of('ITEMS', 'id'), { codecId: 'db2/integer@1' }),
     ]);
     expect(sql).toBe('SELECT "ITEMS"."id" FROM "ITEMS"');
+  });
+});
+
+describe('raw SQL codec inference', () => {
+  it('maps every inferred value to a registered Db2 codec', () => {
+    const registered = new Set(db2CodecDescriptors.map((descriptor) => descriptor.codecId));
+    for (const value of [1, 1.5, 10n, true, 'text']) {
+      expect(registered.has(db2RawCodecInfererImpl.inferCodec(value))).toBe(true);
+    }
+  });
+
+  it('reads a non-integer number as a double', () => {
+    expect(db2RawCodecInfererImpl.inferCodec(1.5)).toBe('db2/double@1');
   });
 });
