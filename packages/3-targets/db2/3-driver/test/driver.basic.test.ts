@@ -276,4 +276,96 @@ describe('@internal/driver-db2', () => {
       'Communication error',
     );
   });
+
+  describe('savepoints', () => {
+    async function openTransaction(statements: string[]) {
+      const db = mockDb({
+        async query(sql: string) {
+          statements.push(sql);
+          return [];
+        },
+      });
+      const driver = db2RuntimeDriverDescriptor.create();
+      await driver.connect({ kind: 'testPool', connStr: 'DATABASE=TEST', pool: mockPool([db]) });
+      const conn = await driver.acquireConnection();
+      return conn.beginTransaction();
+    }
+
+    it('savepoint() issues SAVEPOINT ... ON ROLLBACK RETAIN CURSORS', async () => {
+      const statements: string[] = [];
+      const tx = await openTransaction(statements);
+      await tx.savepoint('sp1');
+      expect(statements).toEqual(['SAVEPOINT sp1 ON ROLLBACK RETAIN CURSORS']);
+    });
+
+    it('savepoint.commit() issues RELEASE SAVEPOINT without ending the transaction', async () => {
+      const statements: string[] = [];
+      const commitSpy = vi.fn(async () => undefined);
+      const db = mockDb({
+        commitTransaction: commitSpy,
+        async query(sql: string) {
+          statements.push(sql);
+          return [];
+        },
+      });
+      const driver = db2RuntimeDriverDescriptor.create();
+      await driver.connect({ kind: 'testPool', connStr: 'DATABASE=TEST', pool: mockPool([db]) });
+      const conn = await driver.acquireConnection();
+      const tx = await conn.beginTransaction();
+      const sp = await tx.savepoint('sp1');
+      await sp.commit();
+      expect(statements).toEqual([
+        'SAVEPOINT sp1 ON ROLLBACK RETAIN CURSORS',
+        'RELEASE SAVEPOINT sp1',
+      ]);
+      expect(commitSpy).not.toHaveBeenCalled();
+    });
+
+    it('savepoint.rollback() issues ROLLBACK TO SAVEPOINT without ending the transaction', async () => {
+      const statements: string[] = [];
+      const rollbackSpy = vi.fn(async () => undefined);
+      const db = mockDb({
+        rollbackTransaction: rollbackSpy,
+        async query(sql: string) {
+          statements.push(sql);
+          return [];
+        },
+      });
+      const driver = db2RuntimeDriverDescriptor.create();
+      await driver.connect({ kind: 'testPool', connStr: 'DATABASE=TEST', pool: mockPool([db]) });
+      const conn = await driver.acquireConnection();
+      const tx = await conn.beginTransaction();
+      const sp = await tx.savepoint('sp1');
+      await sp.rollback();
+      expect(statements).toEqual([
+        'SAVEPOINT sp1 ON ROLLBACK RETAIN CURSORS',
+        'ROLLBACK TO SAVEPOINT sp1',
+      ]);
+      expect(rollbackSpy).not.toHaveBeenCalled();
+    });
+
+    it('nested savepoints are opened on the same connection', async () => {
+      const statements: string[] = [];
+      const tx = await openTransaction(statements);
+      const outer = await tx.savepoint('outer');
+      await outer.savepoint('inner');
+      expect(statements).toEqual([
+        'SAVEPOINT outer ON ROLLBACK RETAIN CURSORS',
+        'SAVEPOINT inner ON ROLLBACK RETAIN CURSORS',
+      ]);
+    });
+
+    it('normalizes a Db2 error raised while opening a savepoint', async () => {
+      const db = mockDb({
+        async query() {
+          throw Object.assign(new Error('Savepoint failed'), { sqlstate: '3B001', sqlcode: -880 });
+        },
+      });
+      const driver = db2RuntimeDriverDescriptor.create();
+      await driver.connect({ kind: 'testPool', connStr: 'DATABASE=TEST', pool: mockPool([db]) });
+      const conn = await driver.acquireConnection();
+      const tx = await conn.beginTransaction();
+      await expect(tx.savepoint('sp1')).rejects.toThrow('Savepoint failed');
+    });
+  });
 });

@@ -180,12 +180,53 @@ describe.skipIf(skipIfNoDb2())('Integration: transactions', () => {
     }
   });
 
+  it('SAVEPOINT — rolling back to a savepoint keeps earlier work in the transaction', async () => {
+    const conn = await driver.acquireConnection();
+    try {
+      const tx = await conn.beginTransaction();
+      await tx.execute({
+        sql: `INSERT INTO ${TABLE} (ID, NAME) VALUES (?, ?)`,
+        params: [4001, 'Before Savepoint'],
+      });
+      const sp = await tx.savepoint('SP_ONE');
+      await sp.execute({
+        sql: `INSERT INTO ${TABLE} (ID, NAME) VALUES (?, ?)`,
+        params: [4002, 'After Savepoint'],
+      });
+      await sp.rollback();
+      await tx.commit();
+
+      expect(await selectById(conn, TABLE, 4001)).toHaveLength(1);
+      expect(await selectById(conn, TABLE, 4002)).toHaveLength(0);
+    } finally {
+      await conn.release();
+    }
+  });
+
+  it('SAVEPOINT — releasing a savepoint keeps its work when the transaction commits', async () => {
+    const conn = await driver.acquireConnection();
+    try {
+      const tx = await conn.beginTransaction();
+      const sp = await tx.savepoint('SP_TWO');
+      await sp.execute({
+        sql: `INSERT INTO ${TABLE} (ID, NAME) VALUES (?, ?)`,
+        params: [4003, 'Released Savepoint'],
+      });
+      await sp.commit();
+      await tx.commit();
+
+      expect(await selectById(conn, TABLE, 4003)).toHaveLength(1);
+    } finally {
+      await conn.release();
+    }
+  });
+
   it('total committed row count is correct after all tests', async () => {
     const conn = await driver.acquireConnection();
     try {
-      // Committed rows: 1002, 1003, 2001, 3001 = 4 rows
+      // Committed rows: 1002, 1003, 2001, 3001, 4001, 4003 = 6 rows
       const count = await countRows(conn, TABLE);
-      expect(count).toBe(4);
+      expect(count).toBe(6);
     } finally {
       await conn.release();
     }
