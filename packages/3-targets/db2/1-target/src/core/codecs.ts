@@ -1,7 +1,7 @@
 /**
  * Db2 target codecs (ADR 254 codec model).
  *
- * MVP scope: `varchar`, `integer`, `bigint`, `boolean`. Each codec is a {@link CodecImpl} subclass
+ * Codecs: `varchar`, `integer`, `bigint`, `boolean`, `smallint`, `real`, `double`. Each codec is a {@link CodecImpl} subclass
  * paired with a {@link CodecDescriptorImpl} subclass that names the codec id, the data type the
  * codec converts values of, and its traits. The wire and application values are the ones the
  * original (pre-ADR 254) Db2 codecs produced, so the driver contract is unchanged:
@@ -10,6 +10,9 @@
  * - `db2/integer@1`: `number` ⇄ `number`
  * - `db2/bigint@1`:  `bigint` ⇄ decimal `string` (ibm_db returns large integers as strings)
  * - `db2/boolean@1`: `boolean` ⇄ `boolean` (also reads `0`/`1`)
+ * - `db2/smallint@1`: `number` ⇄ `number` (also reads integer text)
+ * - `db2/real@1`, `db2/double@1`: `number` ⇄ `number` (also reads numeric text; JSON writes a
+ *   non-finite value as the text `NaN`, `Infinity` or `-Infinity`)
  */
 
 import type { JsonValue } from '@internal/contract/types';
@@ -22,19 +25,28 @@ import {
   type DataTypeValue,
   decimalTextBigintLiteral,
   decimalTextNumberLiteral,
+  floatNumberLiteral,
+  floatToJson,
+  readJsonFloat,
   renderTsLiteral,
 } from '@internal/framework-components/codec';
 import {
   DB2_BIGINT_CODEC_ID,
   DB2_BOOLEAN_CODEC_ID,
+  DB2_DOUBLE_CODEC_ID,
   DB2_INTEGER_CODEC_ID,
+  DB2_REAL_CODEC_ID,
+  DB2_SMALLINT_CODEC_ID,
   DB2_VARCHAR_CODEC_ID,
 } from './codec-ids';
 import {
   db2Bigint,
   db2Boolean,
   db2CharacterLengthParams,
+  db2Double,
   db2Integer,
+  db2Real,
+  db2Smallint,
   db2Varchar,
 } from './data-types';
 
@@ -187,9 +199,117 @@ export class Db2BooleanDescriptor extends CodecDescriptorImpl<void> {
 
 export const db2BooleanDescriptor = new Db2BooleanDescriptor();
 
+export class Db2SmallintCodec extends CodecImpl<
+  typeof DB2_SMALLINT_CODEC_ID,
+  readonly ['equality', 'order', 'numeric'],
+  number | string,
+  number
+> {
+  async toWire(value: number, _ctx: CodecCallContext): Promise<number> {
+    return value;
+  }
+  async fromWire(wire: number | string, _ctx: CodecCallContext): Promise<number> {
+    return typeof wire === 'number' ? wire : Number.parseInt(wire, 10);
+  }
+  fromDataTypeValue(value: DataTypeValue<number>): number {
+    return value.value;
+  }
+  toDataTypeValue(input: number): DataTypeValue {
+    return this.dataTypeValueOf(input);
+  }
+}
+
+export class Db2SmallintDescriptor extends CodecDescriptorImpl<void> {
+  override readonly dataType = db2Smallint.id;
+  override readonly codecId = DB2_SMALLINT_CODEC_ID;
+  override readonly traits = ['equality', 'order', 'numeric'] as const;
+  override readonly paramsSchema = undefined;
+  override renderValueLiteral(value: JsonValue): string | undefined {
+    return decimalTextNumberLiteral(value);
+  }
+  override factory(): (ctx: CodecInstanceContext) => Db2SmallintCodec {
+    return () => new Db2SmallintCodec(this, db2Smallint);
+  }
+}
+
+export const db2SmallintDescriptor = new Db2SmallintDescriptor();
+
+export class Db2RealCodec extends CodecImpl<
+  typeof DB2_REAL_CODEC_ID,
+  readonly ['equality', 'order', 'numeric'],
+  number | string,
+  number
+> {
+  async toWire(value: number, _ctx: CodecCallContext): Promise<number> {
+    return value;
+  }
+  async fromWire(wire: number | string, _ctx: CodecCallContext): Promise<number> {
+    return typeof wire === 'number' ? wire : Number(wire);
+  }
+  fromDataTypeValue(value: DataTypeValue<JsonValue>): number {
+    return readJsonFloat(DB2_REAL_CODEC_ID, value.value);
+  }
+  toDataTypeValue(input: number): DataTypeValue {
+    return this.dataTypeValueOf(floatToJson(input));
+  }
+}
+
+export class Db2RealDescriptor extends CodecDescriptorImpl<void> {
+  override readonly dataType = db2Real.id;
+  override readonly codecId = DB2_REAL_CODEC_ID;
+  override readonly traits = ['equality', 'order', 'numeric'] as const;
+  override readonly paramsSchema = undefined;
+  override renderValueLiteral(value: JsonValue): string | undefined {
+    return floatNumberLiteral(value);
+  }
+  override factory(): (ctx: CodecInstanceContext) => Db2RealCodec {
+    return () => new Db2RealCodec(this, db2Real);
+  }
+}
+
+export const db2RealDescriptor = new Db2RealDescriptor();
+
+export class Db2DoubleCodec extends CodecImpl<
+  typeof DB2_DOUBLE_CODEC_ID,
+  readonly ['equality', 'order', 'numeric'],
+  number | string,
+  number
+> {
+  async toWire(value: number, _ctx: CodecCallContext): Promise<number> {
+    return value;
+  }
+  async fromWire(wire: number | string, _ctx: CodecCallContext): Promise<number> {
+    return typeof wire === 'number' ? wire : Number(wire);
+  }
+  fromDataTypeValue(value: DataTypeValue<JsonValue>): number {
+    return readJsonFloat(DB2_DOUBLE_CODEC_ID, value.value);
+  }
+  toDataTypeValue(input: number): DataTypeValue {
+    return this.dataTypeValueOf(floatToJson(input));
+  }
+}
+
+export class Db2DoubleDescriptor extends CodecDescriptorImpl<void> {
+  override readonly dataType = db2Double.id;
+  override readonly codecId = DB2_DOUBLE_CODEC_ID;
+  override readonly traits = ['equality', 'order', 'numeric'] as const;
+  override readonly paramsSchema = undefined;
+  override renderValueLiteral(value: JsonValue): string | undefined {
+    return floatNumberLiteral(value);
+  }
+  override factory(): (ctx: CodecInstanceContext) => Db2DoubleCodec {
+    return () => new Db2DoubleCodec(this, db2Double);
+  }
+}
+
+export const db2DoubleDescriptor = new Db2DoubleDescriptor();
+
 export const db2CodecDescriptors: ReadonlyArray<AnyCodecDescriptor> = [
   db2VarcharDescriptor,
   db2IntegerDescriptor,
   db2BigintDescriptor,
   db2BooleanDescriptor,
+  db2SmallintDescriptor,
+  db2RealDescriptor,
+  db2DoubleDescriptor,
 ];

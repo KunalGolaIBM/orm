@@ -100,8 +100,16 @@ function writtenTypeOf(codecId: string, dataTypes: ReadonlyArray<typeof db2Varch
 const writtenDataTypes = [db2Varchar, db2Integer, db2Bigint, db2Boolean];
 
 describe('db2AuthoringTypes', () => {
-  it('exports exactly the 4 MVP type constructors', () => {
-    expect(Object.keys(db2AuthoringTypes)).toEqual(['Varchar', 'Integer', 'Bigint', 'Boolean']);
+  it('exports exactly the type constructors that have a codec', () => {
+    expect(Object.keys(db2AuthoringTypes)).toEqual([
+      'Varchar',
+      'Integer',
+      'Bigint',
+      'Boolean',
+      'Smallint',
+      'Real',
+      'Double',
+    ]);
   });
 
   it('Varchar maps to db2/varchar@1', () => {

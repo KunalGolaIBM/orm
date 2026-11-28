@@ -41,4 +41,22 @@ export type CodecTypes = {
     readonly json: boolean;
     readonly traits: never;
   };
+  readonly 'db2/smallint@1': {
+    readonly input: number;
+    readonly output: number;
+    readonly json: number;
+    readonly traits: never;
+  };
+  readonly 'db2/real@1': {
+    readonly input: number;
+    readonly output: number;
+    readonly json: number | string;
+    readonly traits: never;
+  };
+  readonly 'db2/double@1': {
+    readonly input: number;
+    readonly output: number;
+    readonly json: number | string;
+    readonly traits: never;
+  };
 };

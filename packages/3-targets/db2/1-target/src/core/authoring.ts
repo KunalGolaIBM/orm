@@ -2,7 +2,10 @@ import type { AuthoringTypeNamespace } from '@internal/framework-components/auth
 import {
   DB2_BIGINT_CODEC_ID,
   DB2_BOOLEAN_CODEC_ID,
+  DB2_DOUBLE_CODEC_ID,
   DB2_INTEGER_CODEC_ID,
+  DB2_REAL_CODEC_ID,
+  DB2_SMALLINT_CODEC_ID,
   DB2_VARCHAR_CODEC_ID,
 } from './codec-ids';
 
@@ -14,9 +17,9 @@ import {
  * migration writes comes from the codec's data type (`db2/varchar` writes `varchar({length})`), so
  * there is no `nativeType` here any more (ADR 254).
  *
- * **MVP scope**: only the 4 Db2 types that have fully implemented codecs are exposed. Additional
- * types (Decimal, Date, Time, Timestamp, Clob, Blob, Char, Smallint, Real, Double) will be added
- * once their codecs, wire-type mappings, and integration tests are in place.
+ * Only the Db2 types that have a codec are exposed. The remaining types (Decimal, Date, Time,
+ * Timestamp, Clob, Blob, Char) will be added once their codecs, wire-type mappings, and integration
+ * tests are in place.
  */
 export const db2AuthoringTypes = {
   Varchar: {
@@ -45,5 +48,21 @@ export const db2AuthoringTypes = {
     kind: 'typeConstructor',
     documentation: 'A Db2 BOOLEAN column. Decoded as a JavaScript `boolean`.',
     output: { codecId: DB2_BOOLEAN_CODEC_ID },
+  },
+  Smallint: {
+    kind: 'typeConstructor',
+    documentation: 'A Db2 SMALLINT column (16-bit signed). Decoded as a JavaScript `number`.',
+    output: { codecId: DB2_SMALLINT_CODEC_ID },
+  },
+  Real: {
+    kind: 'typeConstructor',
+    documentation: 'A Db2 REAL column (single-precision float). Decoded as a JavaScript `number`.',
+    output: { codecId: DB2_REAL_CODEC_ID },
+  },
+  Double: {
+    kind: 'typeConstructor',
+    documentation:
+      'A Db2 DOUBLE column (double-precision float). Decoded as a JavaScript `number`.',
+    output: { codecId: DB2_DOUBLE_CODEC_ID },
   },
 } as const satisfies AuthoringTypeNamespace;
