@@ -130,7 +130,7 @@ Added README for `1-target` and `9-facade`; added `Responsibilities` sections to
 
 | Item | Original | Why deferred | Reimplementation approach |
 | --- | --- | --- | --- |
-| Codecs and authoring for `Char`, `Clob`, `Smallint`, `Real`, `Double`, `Decimal`, `Date`, `Time`, `Timestamp`, `Blob` | Data types exist in `data-types.ts`; codecs were already narrowed away in `96662a89ea` | The original branch itself only shipped 4 codecs. `db2Decimal`, `db2Date`, `db2Time`, `db2Timestamp`, `db2Blob` data types use placeholder string readers | For each type add a `CodecImpl` subclass + `CodecDescriptorImpl` in `codecs.ts` (model on sqlite `packages/3-targets/sqlite/1-target/src/core/codecs.ts`), register in `descriptor-meta*.ts`, add `@db2.<Type>` constructor in `authoring.ts`, replace the placeholder readers with real `fromDataTypeValue`. Decimal: keep as string on the wire to avoid float loss. Dates: `ibm_db` returns strings; parse in `fromWire`. |
+| Codecs and authoring for `Char`, `Clob`, `Decimal`, `Date`, `Time`, `Timestamp`, `Blob` (`Smallint`, `Real`, `Double` were implemented afterwards in `ed87bbfdc1`) | Data types exist in `data-types.ts`; codecs were already narrowed away in `96662a89ea` | The original branch itself only shipped 4 codecs. `db2Decimal`, `db2Date`, `db2Time`, `db2Timestamp`, `db2Blob` data types use placeholder string readers | For each type add a `CodecImpl` subclass + `CodecDescriptorImpl` in `codecs.ts` (model on sqlite `packages/3-targets/sqlite/1-target/src/core/codecs.ts`), register in `descriptor-meta*.ts`, add `@db2.<Type>` constructor in `authoring.ts`, replace the placeholder readers with real `fromDataTypeValue`. Decimal: keep as string on the wire to avoid float loss. Dates: `ibm_db` returns strings; parse in `fromWire`. |
 | Codec `targetTypes` metadata | Present in the old codec objects | ADR 254 replaced it with data-type `texts` | Nothing to do unless a consumer needs it; data types now carry the mapping. |
 | `db2AuthoringFieldPresets` | Old authoring export | Removed by the upstream authoring API | Presets now come from `authoring.ts` constructors; re-add per-type presets there if required. |
 | Old `encode`/`decode`/`encodeJson`/`decodeJson` | Old codec shape | Replaced by `toWire`/`fromWire`/`fromDataTypeValue`/`toDataTypeValue` | Already mapped for the 4 MVP codecs. |
@@ -169,6 +169,15 @@ Results on the final tip (`ac9fc480ff`, base `08f1153604`):
 | Biome (lint-staged on every commit) | Passed |
 
 Not done: tests-first for the adaptation (it was driven by typecheck/lint failures); full-repo `pnpm test`; full-repo typecheck.
+
+## 7b. Work after the rebase (not part of the rebase itself)
+
+| Commit | Change |
+| --- | --- |
+| `23944beef6` | 5 mock unit tests for `Db2Transaction.savepoint` / `Db2Savepoint` (driver unit file 15 -> 20); 2 live savepoint tests in `04-transaction.test.ts` (unrun) |
+| `ed87bbfdc1` | `Db2SmallintCodec`, `Db2RealCodec`, `Db2DoubleCodec` + descriptors, `@db2.Smallint\|Real\|Double`, `CodecTypes` entries, `orm-target-db2/api.txt` regenerated, live `06-numeric-codecs.test.ts` (unrun). `1-target` tests 21 -> 34 |
+
+Both were checked with whole-repo `pnpm build` (111/111), `api:check` (24/24), `lint:deps`, `lint:manifests`. Neither is pushed as of 2026-11-28.
 
 ## 8. Push log and manual actions
 
