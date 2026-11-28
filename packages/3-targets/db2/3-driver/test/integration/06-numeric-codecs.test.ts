@@ -2,10 +2,8 @@
  * Integration: SMALLINT, REAL and DOUBLE wire types
  *
  * Records what ibm_db returns for the numeric types whose codecs were added after the MVP
- * (`db2/smallint@1`, `db2/real@1`, `db2/double@1`). The codecs accept a `number` or numeric text,
- * so these tests assert that the returned value is convertible without loss rather than pinning
- * the JavaScript type. They have not been run against a live Db2 yet; once they have, tighten the
- * `typeof` assertions to the observed type.
+ * (`db2/smallint@1`, `db2/real@1`, `db2/double@1`). Verified against Db2 12.1 (local container):
+ * ibm_db returns all three as JavaScript `number`.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db2Connection, Db2Driver } from '../../src/db2-driver';
@@ -60,18 +58,18 @@ describe.skipIf(skipIfNoDb2())('Integration: SMALLINT / REAL / DOUBLE', () => {
   it('SMALLINT: boundary values roundtrip', async () => {
     await insert('small_min', -32768, 0, 0);
     await insert('small_max', 32767, 0, 0);
-    expect(Number((await select('small_min'))['V_SMALLINT'])).toBe(-32768);
-    expect(Number((await select('small_max'))['V_SMALLINT'])).toBe(32767);
+    expect((await select('small_min'))['V_SMALLINT']).toBe(-32768);
+    expect((await select('small_max'))['V_SMALLINT']).toBe(32767);
   });
 
   it('REAL: a value exactly representable in single precision roundtrips', async () => {
     await insert('real_exact', 0, 1.5, 0);
-    expect(Number((await select('real_exact'))['V_REAL'])).toBe(1.5);
+    expect((await select('real_exact'))['V_REAL']).toBe(1.5);
   });
 
   it('DOUBLE: a double-precision value roundtrips', async () => {
     await insert('double_pi', 0, 0, Math.PI);
-    expect(Number((await select('double_pi'))['V_DOUBLE'])).toBe(Math.PI);
+    expect((await select('double_pi'))['V_DOUBLE']).toBe(Math.PI);
   });
 
   it('NULL roundtrip for SMALLINT, REAL and DOUBLE', async () => {

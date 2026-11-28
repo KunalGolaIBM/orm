@@ -31,7 +31,8 @@ export default defineConfig({
           if (eqIdx === -1) continue;
           const key = trimmed.slice(0, eqIdx).trim();
           const val = trimmed.slice(eqIdx + 1).trim();
-          result[key] = val;
+          // An explicit shell value wins over .env (e.g. a local DB2_DSN).
+          result[key] = process.env[key] ?? val;
         }
         return result;
       } catch {

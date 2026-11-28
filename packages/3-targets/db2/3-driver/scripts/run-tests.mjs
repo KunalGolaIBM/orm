@@ -39,7 +39,8 @@ if (existsSync(envFile)) {
 }
 
 // ── 2. Build the env for the child process ───────────────────────────────────
-const childEnv = { ...process.env, ...dotenv };
+// Explicit shell env wins over .env so a local DB2_DSN can override the checked-out one.
+const childEnv = { ...dotenv, ...process.env };
 
 // Resolve IBM_DB_HOME to an absolute path (may be relative in .env)
 const rawHome = childEnv['IBM_DB_HOME'];
