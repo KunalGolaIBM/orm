@@ -1,4 +1,11 @@
+import {
+  ColumnRef,
+  ProjectionItem,
+  SelectAst,
+  TableSource,
+} from '@internal/sql-relational-core/ast';
 import { describe, expect, it } from 'vitest';
+import { renderLoweredDb2AstSql } from '../src/core/adapter';
 import db2RuntimeAdapterDescriptor from '../src/exports/adapter';
 import {
   buildDb2ExecuteRequest,
@@ -40,5 +47,30 @@ describe('@internal/adapter-db2', () => {
     expect(adapter.familyId).toBe('sql');
     expect(adapter.targetId).toBe('db2');
     expect(adapter.quoteIdentifier('ITEMS')).toBe('"ITEMS"');
+  });
+});
+
+describe('decimal projection', () => {
+  const lower = (projection: ProjectionItem[]): string =>
+    renderLoweredDb2AstSql(
+      SelectAst.from(TableSource.named('ITEMS')).withProjection(projection),
+      undefined,
+    ).sql;
+
+  it('casts a decimal column to VARCHAR so ibm_db returns its exact digits', () => {
+    const sql = lower([
+      ProjectionItem.of('price', ColumnRef.of('ITEMS', 'price'), {
+        codecId: 'db2/decimal@1',
+        typeParams: { precision: 10, scale: 2 },
+      }),
+    ]);
+    expect(sql).toBe('SELECT CAST("ITEMS"."price" AS VARCHAR(34)) AS "price" FROM "ITEMS"');
+  });
+
+  it('leaves a column of any other codec as it is', () => {
+    const sql = lower([
+      ProjectionItem.of('id', ColumnRef.of('ITEMS', 'id'), { codecId: 'db2/integer@1' }),
+    ]);
+    expect(sql).toBe('SELECT "ITEMS"."id" FROM "ITEMS"');
   });
 });

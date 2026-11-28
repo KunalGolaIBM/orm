@@ -109,6 +109,13 @@ describe('db2AuthoringTypes', () => {
       'Smallint',
       'Real',
       'Double',
+      'Char',
+      'Clob',
+      'Decimal',
+      'Date',
+      'Time',
+      'Timestamp',
+      'Blob',
     ]);
   });
 

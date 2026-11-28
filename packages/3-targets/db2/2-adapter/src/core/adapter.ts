@@ -59,6 +59,7 @@ import type {
 } from '@internal/sql-relational-core/ast';
 import { isDdlNode } from '@internal/sql-relational-core/ast';
 import type { RawCodecInferer } from '@internal/sql-relational-core/expression';
+import { DB2_DECIMAL_CODEC_ID } from '@internal/target-db2/codec-ids';
 import { assertNever, InternalError } from '@internal/utils/internal-error';
 import { structuredError } from '@internal/utils/structured-error';
 
@@ -223,6 +224,9 @@ function renderSelect(ast: SelectAst, ctx: Db2RenderContext): string {
     .concat(paginationClause);
 }
 
+/** A DECIMAL has at most 31 digits; with a sign and a decimal point its text needs 33, and VARCHAR(34) leaves room. */
+const DB2_DECIMAL_TEXT_LENGTH = 34;
+
 function renderProjection(projection: SelectAst['projection'], ctx: Db2RenderContext): string {
   if (projection.length === 0) {
     return '*';
@@ -232,6 +236,11 @@ function renderProjection(projection: SelectAst['projection'], ctx: Db2RenderCon
       const alias = quoteIdentifier(item.alias);
       if (item.expr.kind === 'column-ref') {
         const rendered = renderColumn(item.expr);
+        // ibm_db returns DECIMAL as a JS number, which keeps 15 digits. Reading the column as
+        // text keeps all 31 of them for the db2/decimal codec.
+        if (item.codec?.codecId === DB2_DECIMAL_CODEC_ID) {
+          return `CAST(${rendered} AS VARCHAR(${DB2_DECIMAL_TEXT_LENGTH})) AS ${alias}`;
+        }
         return item.expr.column === item.alias ? rendered : `${rendered} AS ${alias}`;
       }
       if (item.expr.kind === 'literal') {

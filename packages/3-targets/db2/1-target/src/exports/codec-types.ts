@@ -59,4 +59,46 @@ export type CodecTypes = {
     readonly json: number | string;
     readonly traits: never;
   };
+  readonly 'db2/char@1': {
+    readonly input: string;
+    readonly output: string;
+    readonly json: string;
+    readonly traits: never;
+  };
+  readonly 'db2/clob@1': {
+    readonly input: string;
+    readonly output: string;
+    readonly json: string;
+    readonly traits: never;
+  };
+  readonly 'db2/decimal@1': {
+    readonly input: string;
+    readonly output: string;
+    readonly json: string;
+    readonly traits: never;
+  };
+  readonly 'db2/date@1': {
+    readonly input: string;
+    readonly output: string;
+    readonly json: string;
+    readonly traits: never;
+  };
+  readonly 'db2/time@1': {
+    readonly input: string;
+    readonly output: string;
+    readonly json: string;
+    readonly traits: never;
+  };
+  readonly 'db2/timestamp@1': {
+    readonly input: string;
+    readonly output: string;
+    readonly json: string;
+    readonly traits: never;
+  };
+  readonly 'db2/blob@1': {
+    readonly input: Uint8Array;
+    readonly output: Uint8Array;
+    readonly json: string;
+    readonly traits: never;
+  };
 };
