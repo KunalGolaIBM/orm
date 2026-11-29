@@ -113,7 +113,7 @@
 ./runtime: interface Db2Client, required method prepare<D extends Declaration<CT>, Q extends Preparable<unknown, unknown> | SqlQueryPlan, CT extends CodecTypesBase = ExtractCodecTypes<TContract>>(declaration: D, callback: (params: BindSiteParams<D>) => Q): Promise<PreparedFrom<ParamsFromDeclaration<D, CT>, Q>>
 ./runtime: interface Db2Client, required method runtime(): Runtime
 ./runtime: interface Db2Client, required method transaction<R>(fn: (tx: Db2TransactionContext<TContract>) => PromiseLike<R>): Promise<R>
-./runtime: interface Db2Client<TContract extends Contract<SqlStorage>>
+./runtime: interface Db2Client<TContract extends Contract<SqlStorage>> extends RuntimeScope
 ./runtime: interface Db2OptionsBase
 ./runtime: interface Db2OptionsBase, readonly optional property extensions?: readonly SqlRuntimeExtensionDescriptor<Db2TargetId>[]
 ./runtime: interface Db2OptionsBase, readonly optional property middleware?: readonly SqlMiddleware[]

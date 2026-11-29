@@ -11,6 +11,7 @@ import type { ExtractCodecTypes, SqlStorage } from '@internal/sql-contract/types
 import { orm as ormBuilder, type PreparedFrom, prepareQuery } from '@internal/sql-orm-client';
 import type { CodecTypesBase } from '@internal/sql-relational-core/expression';
 import type { Preparable, SqlQueryPlan } from '@internal/sql-relational-core/plan';
+import type { RuntimeScope } from '@internal/sql-relational-core/types';
 import type {
   BindSiteParams,
   Declaration,
@@ -24,8 +25,11 @@ import type {
   VerifyMarkerOption,
 } from '@internal/sql-runtime';
 import {
+  activitySource,
   createExecutionContext,
   createSqlExecutionStack,
+  delegatingActivitySource,
+  delegatingRuntime,
   SqlRuntimeBase,
   withTransaction,
 } from '@internal/sql-runtime';
@@ -83,7 +87,7 @@ export interface Db2TransactionContext<TContract extends Contract<SqlStorage>>
   readonly enums: UnboundEnums<TContract>;
 }
 
-export interface Db2Client<TContract extends Contract<SqlStorage>> {
+export interface Db2Client<TContract extends Contract<SqlStorage>> extends RuntimeScope {
   readonly sql: UnboundSql<TContract>;
   readonly orm: UnboundOrm<TContract>;
   readonly enums: UnboundEnums<TContract>;
@@ -284,22 +288,9 @@ export default function db2<TContract extends Contract<SqlStorage>>(
     return runtimeInstance;
   };
 
-  const orm: UnboundOrm<TContract> = unboundOrm(
-    ormBuilder({
-      context,
-      runtime: {
-        query(plan) {
-          return getRuntime().query(plan);
-        },
-        execute(plan) {
-          return getRuntime().execute(plan);
-        },
-        connection() {
-          return getRuntime().connection();
-        },
-      },
-    }),
-  );
+  const workRuntime = delegatingRuntime(getRuntime);
+
+  const orm: UnboundOrm<TContract> = unboundOrm(ormBuilder({ context, runtime: workRuntime }));
 
   function prepare<
     D extends Declaration<CT>,
@@ -309,7 +300,7 @@ export default function db2<TContract extends Contract<SqlStorage>>(
     declaration: D,
     callback: (params: BindSiteParams<D>) => Q,
   ): Promise<PreparedFrom<ParamsFromDeclaration<D, CT>, Q>> {
-    return prepareQuery<D, Q, CT>(getRuntime(), declaration, callback);
+    return prepareQuery<D, Q, CT>(workRuntime, declaration, callback);
   }
 
   return {
@@ -320,6 +311,12 @@ export default function db2<TContract extends Contract<SqlStorage>>(
     context,
     contract,
     stack,
+    query(plan, execOptions) {
+      return workRuntime.query(plan, execOptions);
+    },
+    execute(plan, execOptions) {
+      return workRuntime.execute(plan, execOptions);
+    },
     async connect(bindingInput) {
       if (closed) {
         throw structuredError('DRIVER.NOT_CONNECTED', 'Db2 client is closed', {
@@ -389,6 +386,7 @@ export default function db2<TContract extends Contract<SqlStorage>>(
               execute(plan) {
                 return txCtx.execute(plan);
               },
+              [activitySource]: delegatingActivitySource(() => txCtx),
             },
             context,
           }),
