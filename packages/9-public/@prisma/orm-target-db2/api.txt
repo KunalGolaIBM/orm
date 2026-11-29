@@ -324,6 +324,8 @@
 ./target/data-types: const db2Varchar: SqlDataType<{ length?: number; }>
 ./target/default-normalizer: function db2ResolveDefault(def: ColumnDefault, resolvedNativeType: string): ColumnDefault
 ./target/default-normalizer: function parseDb2Default(rawDefault: string, _nativeType?: string): ColumnDefault | undefined
+./target/default-normalizer: function readDb2Default(rawDefault: string, typeName: string): Db2ReportedDefault
+./target/default-normalizer: type Db2ReportedDefault = { readonly kind: 'function'; readonly expression: string; } | { readonly kind: 'literal'; readonly literal: ReportedLiteralDefault; } | { readonly kind: 'null'; }
 ./target/native-type-normalizer: function normalizeDb2NativeType(nativeType: string): string
 ./target/pack: export default = const db2TargetDescriptorMeta: typeof db2TargetDescriptorMetaBase & { readonly __codecTypes?: CodecTypes; }
 ./target/runtime: class Db2ContractSerializer extends SqlContractSerializerBase<Contract<SqlStorage>>
@@ -580,10 +582,12 @@
 ./target: function db2ResolveDefault(def: ColumnDefault, resolvedNativeType: string): ColumnDefault
 ./target: function normalizeDb2NativeType(nativeType: string): string
 ./target: function parseDb2Default(rawDefault: string, _nativeType?: string): ColumnDefault | undefined
+./target: function readDb2Default(rawDefault: string, typeName: string): Db2ReportedDefault
 ./target: interface Db2RuntimeTargetInstance extends RuntimeTargetInstance<'sql', 'db2'>
 ./target: type CodecTypes = { readonly 'db2/varchar@1': { readonly input: string; readonly output: string; readonly json: string; readonly traits: never; }; readonly 'db2/integer@1': { readonly input: number; readonly output: number; readonly json: number; readonly traits: never; }; readonly 'db2/bigint@1': { readonly input: bigint; readonly output: string; readonly json: string; readonly traits: never; }; readonly 'db2/boolean@1': { readonly input: boolean; readonly output: boolean; readonly json: boolean; readonly traits: never; }; readonly 'db2/smallint@1': { readonly input: number; readonly output: number; readonly json: number; readonly traits: never; }; readonly 'db2/real@1': { readonly input: number; readonly output: number; readonly json: number | string; readonly traits: never; }; readonly 'db2/double@1': { readonly input: number; readonly output: number; readonly json: number | string; readonly traits: never; }; readonly 'db2/char@1': { readonly input: string; readonly output: string; readonly json: string; readonly traits: never; }; readonly 'db2/clob@1': { readonly input: string; readonly output: string; readonly json: string; readonly traits: never; }; readonly 'db2/decimal@1': { readonly input: string; readonly output: string; readonly json: string; readonly traits: never; }; readonly 'db2/date@1': { readonly input: string; readonly output: string; readonly json: string; readonly traits: never; }; readonly 'db2/time@1': { readonly input: string; readonly output: string; readonly json: string; readonly traits: never; }; readonly 'db2/timestamp@1': { readonly input: string; readonly output: string; readonly json: string; readonly traits: never; }; readonly 'db2/blob@1': { readonly input: Uint8Array; readonly output: Uint8Array; readonly json: string; readonly traits: never; }; }
 ./target: type Db2BlobParameter = { readonly ParamType: 'INPUT'; readonly CType: 'BINARY'; readonly SQLType: 'BLOB'; readonly Data: Buffer; }
 ./target: type Db2CharParams = { readonly length?: number; }
 ./target: type Db2DecimalParams = { readonly precision?: number; readonly scale?: number; }
+./target: type Db2ReportedDefault = { readonly kind: 'function'; readonly expression: string; } | { readonly kind: 'literal'; readonly literal: ReportedLiteralDefault; } | { readonly kind: 'null'; }
 ./target: type Db2TimestampParams = { readonly precision?: number; }
 ./target: type Db2VarcharParams = { readonly length?: number; }
