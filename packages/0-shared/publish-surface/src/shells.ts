@@ -845,6 +845,7 @@ export const publicShells: ReadonlyMap<ShellName, ShellDefinition> = new Map<
         runtime: '@internal/sql-runtime',
         target: '@internal/target-db2',
         targetSubpaths: [
+          'aggregates',
           'codec-ids',
           'codec-types',
           'codecs',

@@ -134,6 +134,7 @@
     "./relational-core/types": "./dist/relational-core__types.mjs",
     "./runtime": "./dist/runtime.mjs",
     "./schema-ir/types": "./dist/schema-ir__types.mjs",
+    "./target/aggregates": "./dist/target__aggregates.mjs",
     "./target/codec-ids": "./dist/target__codec-ids.mjs",
     "./target/codec-types": "./dist/target__codec-types.mjs",
     "./target/codecs": "./dist/target__codecs.mjs",

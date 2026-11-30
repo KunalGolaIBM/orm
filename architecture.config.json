@@ -1273,6 +1273,12 @@
       "plane": "shared"
     },
     {
+      "glob": "packages/3-targets/db2/1-target/src/exports/aggregates.ts",
+      "domain": "extensions",
+      "layer": "targets",
+      "plane": "shared"
+    },
+    {
       "glob": "packages/3-targets/db2/1-target/src/exports/codec-ids.ts",
       "domain": "extensions",
       "layer": "targets",

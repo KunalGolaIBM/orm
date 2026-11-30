@@ -50,6 +50,7 @@
     "src"
   ],
   "exports": {
+    "./aggregates": "./dist/aggregates.mjs",
     "./data-types": "./dist/data-types.mjs",
     "./codec-ids": "./dist/codec-ids.mjs",
     "./codecs": "./dist/codecs.mjs",

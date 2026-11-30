@@ -2,6 +2,7 @@ import { defineConfig } from 'tsdown';
 
 export default defineConfig({
   entry: [
+    'src/exports/aggregates.ts',
     'src/exports/codec-ids.ts',
     'src/exports/codec-types.ts',
     'src/exports/codecs.ts',

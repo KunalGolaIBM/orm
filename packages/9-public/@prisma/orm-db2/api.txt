@@ -127,6 +127,7 @@
 ./runtime: type Db2OptionsWithContractJson<TContract extends Contract<SqlStorage>> = { readonly connectionString?: string; readonly _contract?: TContract; } & Db2OptionsBase & { readonly contractJson: unknown; readonly contract?: never; }
 ./runtime: type Db2TargetId = 'db2'
 ./schema-ir/types: everything from @prisma/orm-family-sql/schema-ir/types
+./target/aggregates: everything from @prisma/orm-target-db2/target/aggregates
 ./target/codec-ids: everything from @prisma/orm-target-db2/target/codec-ids
 ./target/codec-types: everything from @prisma/orm-target-db2/target/codec-types
 ./target/codecs: everything from @prisma/orm-target-db2/target/codecs

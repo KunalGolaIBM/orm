@@ -21,6 +21,18 @@ interface LooseCollection {
   limit(count: number): LooseCollection;
   include(relation: string): LooseCollection;
   all(): { toArray(): Promise<readonly Record<string, unknown>[]> };
+  aggregate(
+    build: (agg: LooseAggregate) => Record<string, unknown>,
+  ): Promise<Record<string, unknown>>;
+}
+interface LooseAggregate {
+  count(): unknown;
+  countBigInt(): unknown;
+  sum(field: string): unknown;
+  sumBigInt(field: string): unknown;
+  avg(field: string): unknown;
+  min(field: string): unknown;
+  max(field: string): unknown;
 }
 type LooseOrm = Record<'User' | 'Post', LooseCollection>;
 const looseOrm = (orm: unknown): LooseOrm =>
@@ -281,6 +293,50 @@ describe.skipIf(!DB2_DSN)('db2() client end to end (live Db2)', () => {
         .toArray()
     ).map((p) => p['title']);
     expect(titles).toEqual(['Hello', 'Committed']);
+  });
+
+  it('aggregates: count, sum, avg, min, max with exact result types', async () => {
+    const orm = looseOrm(db.orm);
+    const totals = await orm.User.aggregate((agg) => ({
+      n: agg.count(),
+      big: agg.countBigInt(),
+      idSum: agg.sum('id'),
+      idAvg: agg.avg('id'),
+      balanceSum: agg.sum('balance'),
+      balanceAvg: agg.avg('balance'),
+      nameMin: agg.min('name'),
+      joinedMax: agg.max('joined'),
+      activeMin: agg.min('active'),
+    }));
+    expect(totals).toEqual({
+      n: 2,
+      big: 2n,
+      idSum: 3,
+      idAvg: 1.5,
+      balanceSum: '12.75',
+      balanceAvg: '6.37500000000000000000000',
+      nameMin: 'Ada',
+      joinedMax: '2024-04-01 00:00:00.000000',
+      activeMin: false,
+    });
+    const views = await looseOrm(db.orm).Post.aggregate((agg) => ({
+      total: agg.sum('views'),
+      widened: agg.sumBigInt('views'),
+      top: agg.max('views'),
+    }));
+    expect(views).toEqual({
+      // 2^53 + 1 from the first post, plus 1 from the committed one: exact past 2^53.
+      total: 9007199254740994n,
+      widened: 9007199254740994n,
+      top: 9007199254740993n,
+    });
+  });
+
+  it('aggregates over no rows: count is 0 and the others are null', async () => {
+    const none = await looseOrm(db.orm)
+      .User.where({ id: 999 })
+      .aggregate((agg) => ({ n: agg.count(), s: agg.sum('id'), m: agg.min('name') }));
+    expect(none).toEqual({ n: 0, s: null, m: null });
   });
 
   it('deletes', async () => {
