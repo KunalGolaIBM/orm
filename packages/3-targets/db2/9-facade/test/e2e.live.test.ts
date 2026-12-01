@@ -15,6 +15,15 @@ interface LooseCollection {
   where(filter: Record<string, unknown>): LooseCollection;
   first(): Promise<unknown>;
   update(data: Record<string, unknown>): Promise<unknown>;
+  upsert(input: {
+    create: Record<string, unknown>;
+    update: Record<string, unknown>;
+    conflictOn?: Record<string, unknown>;
+  }): Promise<unknown>;
+  createAndCount(
+    data: readonly Record<string, unknown>[],
+    options?: { onConflict: 'skip'; conflictOn?: readonly string[] },
+  ): Promise<number>;
   delete(): Promise<unknown>;
   orderBy(pick: (m: { id: { asc(): unknown; desc(): unknown } }) => unknown): LooseCollection;
   select(...fields: string[]): LooseCollection;
@@ -166,7 +175,9 @@ const contractJson = {
       },
     },
   },
-  capabilities: { sql: { orderBy: true, limit: true } },
+  capabilities: {
+    sql: { orderBy: true, limit: true, insertOnConflictSkip: true, insertOnConflictTarget: true },
+  },
   extensions: {},
   meta: {},
 };
@@ -337,6 +348,56 @@ describe.skipIf(!DB2_DSN)('db2() client end to end (live Db2)', () => {
       .User.where({ id: 999 })
       .aggregate((agg) => ({ n: agg.count(), s: agg.sum('id'), m: agg.min('name') }));
     expect(none).toEqual({ n: 0, s: null, m: null });
+  });
+
+  it('upserts: creates a missing row, then updates it on the same key', async () => {
+    const user = {
+      id: 50,
+      name: 'Upsert',
+      email: 'upsert@example.com',
+      balance: '1.00',
+      active: true,
+      joined: '2024-05-06 07:08:09.123456',
+    };
+    const created = await looseOrm(db.orm).User.upsert({
+      create: user,
+      update: { name: 'Changed' },
+      conflictOn: { id: 50 },
+    });
+    expect(created).toMatchObject({ id: 50, name: 'Upsert', balance: '1.00' });
+
+    const updated = await looseOrm(db.orm).User.upsert({
+      create: user,
+      update: { name: 'Changed', balance: '2.50' },
+      conflictOn: { id: 50 },
+    });
+    expect(updated).toMatchObject({ id: 50, name: 'Changed', balance: '2.50' });
+    expect(
+      await looseOrm(db.orm)
+        .User.where({ id: 50 })
+        .aggregate((a) => ({ n: a.count() })),
+    ).toEqual({
+      n: 1,
+    });
+  });
+
+  it('createAndCount with onConflict skip inserts only the rows that do not collide', async () => {
+    const row = (id: number, name: string) => ({
+      id,
+      name,
+      email: `${name}@example.com`,
+      balance: '0.00',
+      active: false,
+      joined: '2024-01-01 00:00:00.000000',
+    });
+    await looseOrm(db.orm).User.create(row(60, 'first'));
+    const added = await looseOrm(db.orm).User.createAndCount(
+      [row(60, 'dupe'), row(61, 'fresh'), row(62, 'fresh2')],
+      { onConflict: 'skip', conflictOn: ['id'] },
+    );
+    expect(added).toBe(2);
+    expect(await looseOrm(db.orm).User.where({ id: 60 }).first()).toMatchObject({ name: 'first' });
+    expect(await looseOrm(db.orm).User.where({ id: 61 }).first()).toMatchObject({ name: 'fresh' });
   });
 
   it('deletes', async () => {

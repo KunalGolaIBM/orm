@@ -33,6 +33,7 @@ import type {
   DeleteAst,
   FunctionCallExpr,
   InsertAst,
+  InsertOnConflict,
   InsertValue,
   JoinAst,
   JoinOnExpr,
@@ -62,6 +63,7 @@ import type { RawCodecInferer } from '@internal/sql-relational-core/expression';
 import { DB2_DECIMAL_CODEC_ID } from '@internal/target-db2/codec-ids';
 import { assertNever, InternalError } from '@internal/utils/internal-error';
 import { structuredError } from '@internal/utils/structured-error';
+import { db2AdapterCapabilities } from './capabilities';
 
 // ---------------------------------------------------------------------------
 // SQL utility helpers
@@ -385,12 +387,9 @@ function renderRawExpr(node: RawExpr, ctx: Db2RenderContext): string {
   return renderParts(node.parts, ctx);
 }
 
-// `excluded` is a pseudo-table in ON CONFLICT DO UPDATE that references the row
-// proposed for insertion. It is not quoted because it's a keyword.
+// `excluded` is the pseudo-table an upsert uses for the row proposed for insertion. Db2 has no such
+// pseudo-table, so `renderMerge` names its MERGE source `"excluded"` and the reference quotes as usual.
 function renderColumn(ref: ColumnRef): string {
-  if (ref.table === 'excluded') {
-    return `excluded.${quoteIdentifier(ref.column)}`;
-  }
   return `${quoteIdentifier(ref.table)}.${quoteIdentifier(ref.column)}`;
 }
 
@@ -686,6 +685,94 @@ function renderInsertValue(value: InsertValue, ctx: Db2RenderContext): string {
   }
 }
 
+/**
+ * Lower `INSERT ... ON CONFLICT` to a Db2 `MERGE`: the rows become a `VALUES` source named
+ * `"excluded"` (the name the framework uses for the proposed row), the conflict columns become the
+ * `ON` condition, and `do-nothing` simply omits the `WHEN MATCHED` branch.
+ *
+ * Bare `?` markers are enough: Db2 infers each type from the matching target column, and a BLOB
+ * binds through the codec's typed parameter object. A conflict clause needs target columns because
+ * a MERGE has no targetless form.
+ */
+function renderMerge(
+  ast: InsertAst,
+  onConflict: InsertOnConflict,
+  columnOrder: readonly string[],
+  ctx: Db2RenderContext,
+): string {
+  if (onConflict.columns.length === 0) {
+    throw structuredError(
+      'RUNTIME.AST_INVALID',
+      'INSERT onConflict requires at least one conflict column on Db2, since MERGE needs an ON condition',
+      { meta: { node: 'insert', table: ast.table.name } },
+    );
+  }
+  if (columnOrder.length === 0) {
+    throw structuredError(
+      'RUNTIME.AST_UNSUPPORTED',
+      'Db2 cannot lower an upsert without any inserted column',
+      { meta: { node: 'insert', table: ast.table.name } },
+    );
+  }
+
+  const target = renderTableSource(ast.table, ctx);
+  const targetName = quoteIdentifier(ast.table.alias ?? ast.table.name);
+  const source = quoteIdentifier('excluded');
+  const sourceRows = ast.rows
+    .map((row) => {
+      const renderedRow = columnOrder.map((column) => {
+        const value = row[column];
+        if (value === undefined) {
+          throw structuredError(
+            'RUNTIME.AST_INVALID',
+            `Missing value for column "${column}" in INSERT row`,
+            { meta: { node: 'insert', table: ast.table.name, column } },
+          );
+        }
+        if (value.kind === 'default-value') {
+          throw structuredError(
+            'RUNTIME.AST_UNSUPPORTED',
+            `Db2 cannot lower DEFAULT for column "${column}" in an upsert, since a MERGE source row has no defaults`,
+            { meta: { node: 'insert', table: ast.table.name, column } },
+          );
+        }
+        return renderInsertValue(value, ctx);
+      });
+      return `(${renderedRow.join(', ')})`;
+    })
+    .join(', ');
+  const columns = columnOrder.map((column) => quoteIdentifier(column));
+  const joinCondition = onConflict.columns
+    .map(
+      (col) =>
+        `${targetName}.${quoteIdentifier(col.column)} = ${source}.${quoteIdentifier(col.column)}`,
+    )
+    .join(' AND ');
+
+  let matchedClause = '';
+  const action = onConflict.action;
+  switch (action.kind) {
+    case 'do-nothing':
+      break;
+    case 'do-update-set': {
+      const updates = Object.entries(action.set).map(
+        ([column, value]) => `${quoteIdentifier(column)} = ${renderExpr(value, ctx)}`,
+      );
+      matchedClause = ` WHEN MATCHED THEN UPDATE SET ${updates.join(', ')}`;
+      break;
+    }
+    default:
+      assertNever(action, `Unsupported onConflict action: ${unreachableKind(action)}`);
+  }
+
+  const insertValues = columns.map((column) => `${source}.${column}`).join(', ');
+  return (
+    `MERGE INTO ${target} USING (VALUES ${sourceRows}) AS ${source} (${columns.join(', ')}) ` +
+    `ON ${joinCondition}${matchedClause} ` +
+    `WHEN NOT MATCHED THEN INSERT (${columns.join(', ')}) VALUES (${insertValues})`
+  );
+}
+
 function renderInsert(ast: InsertAst, ctx: Db2RenderContext): string {
   const table = qualifyTableFromNamespaceCoordinate(ast.table, ctx);
   const rows = ast.rows;
@@ -697,6 +784,10 @@ function renderInsert(ast: InsertAst, ctx: Db2RenderContext): string {
   }
 
   const columnOrder = Object.keys(firstRow);
+
+  if (ast.onConflict) {
+    return renderMerge(ast, ast.onConflict, columnOrder, ctx);
+  }
 
   let insertClause: string;
   if (columnOrder.length === 0) {
@@ -720,16 +811,6 @@ function renderInsert(ast: InsertAst, ctx: Db2RenderContext): string {
       })
       .join(', ');
     insertClause = `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${values}`;
-  }
-
-  // Db2 does not support ON CONFLICT. Raise an unsupported error at runtime.
-  if (ast.onConflict) {
-    throw structuredError(
-      'RUNTIME.AST_UNSUPPORTED',
-      'Db2 does not support ON CONFLICT / upsert syntax natively. ' +
-        'Use MERGE statements or check for duplicate key errors and retry.',
-      { meta: { node: 'insert', table: ast.table.name } },
-    );
   }
 
   // Db2 LUW does not support RETURNING. Raise an unsupported error at runtime.
@@ -784,18 +865,7 @@ function renderDelete(ast: DeleteAst, ctx: Db2RenderContext): string {
 
 const DB2_MARKER_TABLE = '_prisma_marker';
 
-const defaultCapabilities = Object.freeze({
-  sql: {
-    orderBy: true,
-    limit: true,
-    lateral: false,
-    jsonAgg: true,
-    returning: false,
-    enums: false,
-    insertOnConflictSkip: false,
-    insertOnConflictWithoutTarget: false,
-  },
-});
+const defaultCapabilities = Object.freeze(db2AdapterCapabilities);
 
 async function readDb2Marker(
   queryable: SqlQueryable,

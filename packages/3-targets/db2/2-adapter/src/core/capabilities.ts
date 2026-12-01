@@ -8,7 +8,9 @@ export const db2AdapterCapabilities = {
     returning: false,
     foreignKeys: true,
     enums: false,
-    insertOnConflictSkip: false,
+    // Upserts lower to MERGE, which always needs an ON condition: no targetless conflict clause.
+    insertOnConflictSkip: true,
+    insertOnConflictTarget: true,
     insertOnConflictWithoutTarget: false,
   },
 } as const;

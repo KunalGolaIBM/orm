@@ -1,5 +1,9 @@
 import {
   ColumnRef,
+  DefaultValueExpr,
+  InsertAst,
+  InsertOnConflict,
+  ParamRef,
   ProjectionItem,
   SelectAst,
   TableSource,
@@ -86,5 +90,84 @@ describe('raw SQL codec inference', () => {
 
   it('reads a non-integer number as a double', () => {
     expect(db2RawCodecInfererImpl.inferCodec(1.5)).toBe('db2/double@1');
+  });
+});
+
+describe('INSERT ... onConflict lowers to MERGE', () => {
+  const lower = (ast: InsertAst) => renderLoweredDb2AstSql(ast, undefined);
+  const insertUser = (
+    rows: Record<string, ParamRef>[] = [{ id: ParamRef.of(1), name: ParamRef.of('a') }],
+  ) => InsertAst.into(TableSource.named('user')).withRows(rows);
+
+  it('renders a targeted do-nothing as a MERGE with no WHEN MATCHED branch', () => {
+    const { sql } = lower(
+      insertUser().withOnConflict(InsertOnConflict.on([ColumnRef.of('user', 'id')]).doNothing()),
+    );
+    expect(sql).toBe(
+      'MERGE INTO "user" USING (VALUES (?, ?)) AS "excluded" ("id", "name") ' +
+        'ON "user"."id" = "excluded"."id" ' +
+        'WHEN NOT MATCHED THEN INSERT ("id", "name") VALUES ("excluded"."id", "excluded"."name")',
+    );
+  });
+
+  it('renders do-update-set with the excluded pseudo-table mapped to the source alias', () => {
+    const { sql } = lower(
+      insertUser().withOnConflict(
+        InsertOnConflict.on([ColumnRef.of('user', 'id')]).doUpdateSet({
+          name: ColumnRef.of('excluded', 'name'),
+        }),
+      ),
+    );
+    expect(sql).toBe(
+      'MERGE INTO "user" USING (VALUES (?, ?)) AS "excluded" ("id", "name") ' +
+        'ON "user"."id" = "excluded"."id" ' +
+        'WHEN MATCHED THEN UPDATE SET "name" = "excluded"."name" ' +
+        'WHEN NOT MATCHED THEN INSERT ("id", "name") VALUES ("excluded"."id", "excluded"."name")',
+    );
+  });
+
+  it('joins composite conflict columns with AND and renders every source row', () => {
+    const { sql } = lower(
+      insertUser([
+        { id: ParamRef.of(1), name: ParamRef.of('a') },
+        { id: ParamRef.of(2), name: ParamRef.of('b') },
+      ]).withOnConflict(
+        InsertOnConflict.on([ColumnRef.of('user', 'id'), ColumnRef.of('user', 'name')]).doNothing(),
+      ),
+    );
+    expect(sql).toContain('USING (VALUES (?, ?), (?, ?)) AS "excluded"');
+    expect(sql).toContain('ON "user"."id" = "excluded"."id" AND "user"."name" = "excluded"."name"');
+  });
+
+  it('uses the table alias on the target when one is set', () => {
+    const { sql } = lower(
+      InsertAst.into(TableSource.named('user', 'u'))
+        .withRows([{ id: ParamRef.of(1) }])
+        .withOnConflict(InsertOnConflict.on([ColumnRef.of('u', 'id')]).doNothing()),
+    );
+    expect(sql).toContain('MERGE INTO "user" AS "u" USING');
+    expect(sql).toContain('ON "u"."id" = "excluded"."id"');
+  });
+
+  it('collects params in source-row order, then SET-expression order', () => {
+    const { params } = lower(
+      insertUser().withOnConflict(
+        InsertOnConflict.on([ColumnRef.of('user', 'id')]).doUpdateSet({ name: ParamRef.of('z') }),
+      ),
+    );
+    expect(params.map((p) => (p.kind === 'literal' ? p.value : p.name))).toEqual([1, 'a', 'z']);
+  });
+
+  it('rejects a conflict clause without target columns, since MERGE needs an ON condition', () => {
+    expect(() => lower(insertUser().withOnConflict(InsertOnConflict.doNothing()))).toThrow(
+      expect.objectContaining({ code: 'RUNTIME.AST_INVALID' }),
+    );
+  });
+
+  it('rejects a DEFAULT in a source row, since a VALUES source cannot hold one', () => {
+    const ast = InsertAst.into(TableSource.named('user'))
+      .withRows([{ id: ParamRef.of(1), name: new DefaultValueExpr() }])
+      .withOnConflict(InsertOnConflict.on([ColumnRef.of('user', 'id')]).doNothing());
+    expect(() => lower(ast)).toThrow(expect.objectContaining({ code: 'RUNTIME.AST_UNSUPPORTED' }));
   });
 });
